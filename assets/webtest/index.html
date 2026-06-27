@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0f2a}
+  canvas{display:block;width:100vw;height:100vh}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const c = document.getElementById('c'), x = c.getContext('2d');
+function size(){ c.width = innerWidth; c.height = innerHeight; }
+size(); addEventListener('resize', size);
+let t = 0;
+function frame(){
+  if (!window.__muralPaused) {
+    t += 0.012;
+    x.fillStyle = '#0b0f2a'; x.fillRect(0,0,c.width,c.height);
+    for (let i=0;i<5;i++){
+      const px = c.width*(0.5+0.4*Math.sin(t+i*1.3));
+      const py = c.height*(0.5+0.35*Math.cos(t*0.8+i));
+      const r = 180+80*Math.sin(t*1.5+i);
+      const g = x.createRadialGradient(px,py,0,px,py,r);
+      g.addColorStop(0, `hsla(${(t*40+i*70)%360},80%,60%,0.55)`);
+      g.addColorStop(1, 'transparent');
+      x.fillStyle = g; x.beginPath(); x.arc(px,py,r,0,7); x.fill();
+    }
+  }
+  requestAnimationFrame(frame);
+}
+frame();
+</script>
+</body>
+</html>

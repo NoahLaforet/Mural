@@ -1,0 +1,17 @@
+# XcodeGen output (regenerated from project.yml)
+Mural.xcodeproj/
+
+# Build artifacts
+build/
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Xcode user state
+*.xcuserstate
+xcuserdata/
+
+# Sample media (regenerate with scripts/make_sample_wallpaper.sh)
+assets/*.mp4
+assets/*.mov
