@@ -11,12 +11,16 @@ protocol WallpaperRenderer: AnyObject {
     func apply(fit: FitMode)
     func setMuted(_ muted: Bool)
     func setVolume(_ volume: Double)
+    /// Capture the currently rendered frame as a still (for the lock-screen match),
+    /// calling back on the main queue. Defaults to nil for renderers that can't.
+    func snapshot(_ completion: @escaping (CGImage?) -> Void)
 }
 
 extension WallpaperRenderer {
     func setMuted(_ muted: Bool) {}
     func setVolume(_ volume: Double) {}
     func apply(fit: FitMode) {}
+    func snapshot(_ completion: @escaping (CGImage?) -> Void) { completion(nil) }
 }
 
 enum RendererFactory {

@@ -16,11 +16,18 @@ struct MuralSettings: Codable, Equatable {
     /// Default fit applied to newly added wallpapers.
     var defaultFit: FitMode = .fill
 
+    /// Mirror the active wallpaper onto the lock screen (as a still — macOS won't let a
+    /// third-party app render live content into the secure lock context).
+    var matchLockScreen: Bool = false
+    /// The user's real desktop picture per display (stableID -> path), saved while
+    /// `matchLockScreen` is on so we can put them back when it's turned off.
+    var savedDesktopImages: [String: String] = [:]
+
     init() {}
 
     private enum CodingKeys: String, CodingKey {
         case launchAtLogin, pauseWhenCovered, pauseOnBattery, pauseOnLowBattery
-        case perDisplay, globalMuted, defaultFit
+        case perDisplay, globalMuted, defaultFit, matchLockScreen, savedDesktopImages
     }
 
     init(from decoder: Decoder) throws {
@@ -32,5 +39,7 @@ struct MuralSettings: Codable, Equatable {
         if let v = try c.decodeIfPresent(Bool.self, forKey: .perDisplay) { perDisplay = v }
         if let v = try c.decodeIfPresent(Bool.self, forKey: .globalMuted) { globalMuted = v }
         if let v = try c.decodeIfPresent(FitMode.self, forKey: .defaultFit) { defaultFit = v }
+        if let v = try c.decodeIfPresent(Bool.self, forKey: .matchLockScreen) { matchLockScreen = v }
+        if let v = try c.decodeIfPresent([String: String].self, forKey: .savedDesktopImages) { savedDesktopImages = v }
     }
 }

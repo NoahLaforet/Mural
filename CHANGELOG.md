@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+- Match Lock Screen to Wallpaper: a new Settings toggle that mirrors the active wallpaper
+  onto the lock screen. macOS draws the lock screen in a secure context that can't host a
+  live layer, so it's set as a still — a frame grabbed from the video (or a snapshot of a
+  web/shader wallpaper) becomes the desktop picture, which the lock screen blurs and shows.
+  Your real desktop pictures are saved and restored when you turn the toggle back off.
+
 ## 1.0.0
 
 First release.

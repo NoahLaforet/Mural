@@ -79,6 +79,9 @@ final class DesktopWindowManager {
 
     func hasRenderer(on id: CGDirectDisplayID) -> Bool { renderers[id] != nil }
 
+    /// The live renderer on a display, if any (used to snapshot web wallpapers for the lock screen).
+    func renderer(for id: CGDirectDisplayID) -> WallpaperRenderer? { renderers[id] }
+
     func setPlaying(_ playing: Bool, on id: CGDirectDisplayID) {
         guard let r = renderers[id] else { return }
         if playing { r.play() } else { r.pause() }

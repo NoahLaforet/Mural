@@ -14,6 +14,7 @@ final class AppController: ObservableObject {
     let store = LibraryStore()
     private let windows = DesktopWindowManager()
     private let governor = PlaybackGovernor()
+    private let lockScreen = LockScreenMatcher(supportDir: LibraryStore.supportDir)
 
     // Published mirrors for SwiftUI.
     @Published private(set) var wallpapers: [Wallpaper] = []
@@ -75,6 +76,7 @@ final class AppController: ObservableObject {
             windows.setWallpaper(wp, on: screen.displayID,
                                  playing: governor.desiredState(for: screen.displayID))
         }
+        if settings.matchLockScreen { refreshLockScreen() }
     }
 
     // MARK: Library actions
@@ -164,6 +166,41 @@ final class AppController: ObservableObject {
     func togglePaused() {
         isPausedByUser.toggle()
         governor.inputs.enabled = !isPausedByUser
+    }
+
+    // MARK: Lock screen
+
+    /// Turn "match lock screen to wallpaper" on or off. On: remember the user's real
+    /// desktop pictures once, then mirror the wallpaper as a still. Off: restore them.
+    func setMatchLockScreen(_ on: Bool) {
+        settings.matchLockScreen = on
+        if on {
+            for screen in NSScreen.screens where settings.savedDesktopImages[screen.stableID] == nil {
+                settings.savedDesktopImages[screen.stableID] = lockScreen.currentDesktopImage(for: screen)?.path
+            }
+            refreshLockScreen()
+        } else {
+            for screen in NSScreen.screens {
+                if let path = settings.savedDesktopImages[screen.stableID] {
+                    lockScreen.setDesktopImage(URL(fileURLWithPath: path), for: screen)
+                }
+            }
+            settings.savedDesktopImages.removeAll()
+        }
+        persistSettings()
+    }
+
+    /// Regenerate each display's lock-screen still from its assigned wallpaper and set it
+    /// as that display's desktop picture (which the lock screen mirrors).
+    private func refreshLockScreen() {
+        guard settings.matchLockScreen else { return }
+        for screen in NSScreen.screens {
+            guard let wp = store.assignedWallpaper(forDisplay: screen.stableID) else { continue }
+            lockScreen.makeStill(for: wp, renderer: windows.renderer(for: screen.displayID)) { [weak self] url in
+                guard let url else { return }
+                self?.lockScreen.setDesktopImage(url, for: screen)
+            }
+        }
     }
 
     // MARK: Teardown

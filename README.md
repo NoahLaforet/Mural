@@ -14,6 +14,7 @@ Wallpaper Engine-like, and it can reuse the Wallpaper Engine wallpapers you alre
 - **Find more** — a "Get More Wallpapers" menu opens curated free live-wallpaper sites; download an `.mp4` and add it.
 - **Multi-display** — one wallpaper per screen, survives connect / disconnect and resolution changes. Assign a **different wallpaper per monitor**.
 - **Battery-aware** — pauses on battery, on low battery / Low Power Mode, and when the desktop is fully covered, so it costs nothing when you can't see it.
+- **Matching lock screen** — an optional toggle sets a still of your wallpaper as the lock-screen background, so the lock screen matches the desktop. (macOS won't let any app show a *live* wallpaper on the secure lock screen — see Limitations.)
 - **Menu-bar app** — no Dock clutter. Launches at login.
 
 ## Requirements
@@ -50,7 +51,8 @@ Click the menu-bar icon:
   per-display on and more than one monitor, choose which display to apply it to.
 - **Get More Wallpapers** — opens curated free live-wallpaper sites in your browser.
 - **Settings** — Launch at Login, Pause on Battery, Pause on Low Battery, Pause When
-  Covered, Per-Display Wallpapers, Mute Audio. All on by default; all toggleable.
+  Covered, Per-Display Wallpapers, Mute Audio, and Match Lock Screen to Wallpaper. All
+  toggleable.
 
 ## Bringing over Wallpaper Engine wallpapers
 
@@ -82,6 +84,7 @@ coverage (via `CGWindowList`) and pauses rendering when it isn't visible. See
 - Wallpaper Engine `scene` and `application` wallpapers are not supported (proprietary).
 - Audio-reactive web wallpapers load but don't react (no system-audio tap yet).
 - WE wallpaper "properties" (the in-app sliders some wallpapers expose) aren't surfaced.
+- The lock screen match is a **still image**, not live. macOS draws the lock/login screen in a separate secure context that third-party apps can't render into; "Match Lock Screen to Wallpaper" works by setting a frame of the wallpaper as the desktop picture, which the lock screen derives its (blurred) background from. Web/shader wallpapers are matched only once they're on screen to snapshot.
 - No notarized distribution; build it yourself.
 
 ## License

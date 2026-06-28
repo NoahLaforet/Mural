@@ -61,6 +61,16 @@ final class WebWallpaperRenderer: NSObject, WallpaperRenderer {
         webView.removeFromSuperview()
     }
 
+    func snapshot(_ completion: @escaping (CGImage?) -> Void) {
+        // A hidden (paused) or not-yet-loaded web view snapshots blank; skip those.
+        guard isLoaded, !webView.isHidden else { completion(nil); return }
+        let cfg = WKSnapshotConfiguration()
+        cfg.afterScreenUpdates = true
+        webView.takeSnapshot(with: cfg) { image, _ in
+            completion(image?.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        }
+    }
+
     private func loadContent() {
         isLoaded = true
         if isRemote {

@@ -61,6 +61,11 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         check(m, "Per-Display Wallpapers", app.settings.perDisplay, #selector(togglePerDisplay))
         m.addItem(.separator())
         check(m, "Mute Audio", app.settings.globalMuted, #selector(toggleMute))
+        m.addItem(.separator())
+        let lock = add(m, "Match Lock Screen to Wallpaper", #selector(toggleMatchLockScreen))
+        lock.state = app.settings.matchLockScreen ? .on : .off
+        lock.toolTip = "Sets a still of the wallpaper as the lock-screen background "
+            + "(macOS can't show live wallpapers on the secure lock screen)."
         return m
     }
 
@@ -116,6 +121,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func togglePauseCovered() { app.setPauseWhenCovered(!app.settings.pauseWhenCovered) }
     @objc private func togglePerDisplay() { app.setPerDisplay(!app.settings.perDisplay) }
     @objc private func toggleMute() { app.setMuted(!app.settings.globalMuted) }
+    @objc private func toggleMatchLockScreen() { app.setMatchLockScreen(!app.settings.matchLockScreen) }
 
     @objc private func quit() {
         app.teardown()
