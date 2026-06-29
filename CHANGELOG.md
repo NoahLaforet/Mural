@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0
+
+- **Live Lock Screen** (replaces 1.1.0's still-image match). A real animated wallpaper on the
+  macOS lock screen, by registering custom aerials in the per-user `com.apple.wallpaper`
+  store (no admin needed). New **Live Lock Screen** window: pick which wallpapers are in the
+  rotation, toggle rotation on/off, set the interval (5 min – 2 hr), and **Add Video** to
+  transcode your own clips into the 10-bit/bt709 HEVC format aerials require (needs ffmpeg).
+  Rotation runs inside Mural (menu bar → Live Lock Screen, or "Rotate Lock Screen" in
+  Settings). Select **"Mural (Rotating)"** once in System Settings → Wallpaper.
+
 ## 1.1.0
 
 - Match Lock Screen to Wallpaper: a new Settings toggle that mirrors the active wallpaper

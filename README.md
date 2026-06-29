@@ -14,7 +14,7 @@ Wallpaper Engine-like, and it can reuse the Wallpaper Engine wallpapers you alre
 - **Find more** — a "Get More Wallpapers" menu opens curated free live-wallpaper sites; download an `.mp4` and add it.
 - **Multi-display** — one wallpaper per screen, survives connect / disconnect and resolution changes. Assign a **different wallpaper per monitor**.
 - **Battery-aware** — pauses on battery, on low battery / Low Power Mode, and when the desktop is fully covered, so it costs nothing when you can't see it.
-- **Matching lock screen** — an optional toggle sets a still of your wallpaper as the lock-screen background, so the lock screen matches the desktop. (macOS won't let any app show a *live* wallpaper on the secure lock screen — see Limitations.)
+- **Live lock screen + rotation** — set an *animated* wallpaper on the macOS lock screen, and rotate through a set of favorites on a timer. Mural registers custom aerials in the per-user wallpaper store (no admin), lets you pick which are active, set the interval, and add your own videos. See the **Live Lock Screen** window.
 - **Menu-bar app** — no Dock clutter. Launches at login.
 
 ## Requirements
@@ -50,9 +50,11 @@ Click the menu-bar icon:
 - **Open Library** — a grid of everything you've added; click a wallpaper to apply it. With
   per-display on and more than one monitor, choose which display to apply it to.
 - **Get More Wallpapers** — opens curated free live-wallpaper sites in your browser.
+- **Live Lock Screen…** — pick which wallpapers rotate on the lock screen, toggle rotation,
+  set the interval, and add your own videos. (Select "Mural (Rotating)" once in System
+  Settings → Wallpaper.)
 - **Settings** — Launch at Login, Pause on Battery, Pause on Low Battery, Pause When
-  Covered, Per-Display Wallpapers, Mute Audio, and Match Lock Screen to Wallpaper. All
-  toggleable.
+  Covered, Per-Display Wallpapers, Mute Audio, and Rotate Lock Screen. All toggleable.
 
 ## Bringing over Wallpaper Engine wallpapers
 
@@ -84,7 +86,7 @@ coverage (via `CGWindowList`) and pauses rendering when it isn't visible. See
 - Wallpaper Engine `scene` and `application` wallpapers are not supported (proprietary).
 - Audio-reactive web wallpapers load but don't react (no system-audio tap yet).
 - WE wallpaper "properties" (the in-app sliders some wallpapers expose) aren't surfaced.
-- The lock screen match is a **still image**, not live. macOS draws the lock/login screen in a separate secure context that third-party apps can't render into; "Match Lock Screen to Wallpaper" works by setting a frame of the wallpaper as the desktop picture, which the lock screen derives its (blurred) background from. Web/shader wallpapers are matched only once they're on screen to snapshot.
+- The live lock screen registers aerials in macOS's per-user wallpaper store, so videos are transcoded to 10-bit HEVC (bt709-tagged) — the format the aerial engine needs, or it shows a frozen still. Adding your own videos requires ffmpeg (`brew install ffmpeg`). macOS desktop aerials animate on wake then settle to a still (a system power-saving behavior), so continuous *desktop* motion is still best served by Mural's own desktop window.
 - No notarized distribution; build it yourself.
 
 ## License

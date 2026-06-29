@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 /// The menu-bar icon and its menu, rebuilt on each open so toggle states stay live.
 @MainActor
@@ -6,6 +7,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem: NSStatusItem
     private let app: AppController
     private var libraryWC: LibraryWindowController?
+    private var liveWindow: NSWindow?
 
     init(app: AppController) {
         self.app = app
@@ -30,6 +32,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
 
         add(menu, "Open Library…", #selector(openLibrary), key: "l")
+        add(menu, "Live Lock Screen…", #selector(openLiveLock))
         menu.addItem(.separator())
 
         add(menu, "Add Video File…", #selector(addVideo))
@@ -62,10 +65,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         m.addItem(.separator())
         check(m, "Mute Audio", app.settings.globalMuted, #selector(toggleMute))
         m.addItem(.separator())
-        let lock = add(m, "Match Lock Screen to Wallpaper", #selector(toggleMatchLockScreen))
-        lock.state = app.settings.matchLockScreen ? .on : .off
-        lock.toolTip = "Sets a still of the wallpaper as the lock-screen background "
-            + "(macOS can't show live wallpapers on the secure lock screen)."
+        check(m, "Rotate Lock Screen", app.settings.liveRotationEnabled, #selector(toggleRotation))
         return m
     }
 
@@ -121,7 +121,22 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     @objc private func togglePauseCovered() { app.setPauseWhenCovered(!app.settings.pauseWhenCovered) }
     @objc private func togglePerDisplay() { app.setPerDisplay(!app.settings.perDisplay) }
     @objc private func toggleMute() { app.setMuted(!app.settings.globalMuted) }
-    @objc private func toggleMatchLockScreen() { app.setMatchLockScreen(!app.settings.matchLockScreen) }
+    @objc private func toggleRotation() { app.setRotationEnabled(!app.settings.liveRotationEnabled) }
+
+    @objc func openLiveLock() {
+        if liveWindow == nil {
+            let host = NSHostingController(rootView: LiveLockScreenView(app: app))
+            let win = NSWindow(contentViewController: host)
+            win.title = "Live Lock Screen"
+            win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            win.setContentSize(NSSize(width: 720, height: 520))
+            win.isReleasedWhenClosed = false
+            win.center()
+            liveWindow = win
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        liveWindow?.makeKeyAndOrderFront(nil)
+    }
 
     @objc private func quit() {
         app.teardown()

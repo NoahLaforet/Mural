@@ -60,6 +60,32 @@ extension AppController {
         if alert.runModal() == .alertSecondButtonReturn { onRequestOpenLibrary?() }
     }
 
+    /// Pick a video and add it to the lock-screen rotation pool (transcoded).
+    func addAerialInteractive() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.movie, .mpeg4Movie, .quickTimeMovie]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose a video to add to the lock-screen rotation."
+        NSApp.activate(ignoringOtherApps: true)
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let name = url.deletingPathExtension().lastPathComponent
+        Task { await addAerial(from: url, name: name) }
+    }
+
+    func presentAerialError(_ error: Error) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "Couldn't add that wallpaper"
+        if case AerialTranscoder.TranscodeError.ffmpegMissing = error {
+            alert.informativeText = "ffmpeg is required to prepare videos for the lock screen.\nInstall it with: brew install ffmpeg"
+        } else {
+            alert.informativeText = "\(error)"
+        }
+        alert.addButton(withTitle: "OK")
+        NSApp.activate(ignoringOtherApps: true)
+        alert.runModal()
+    }
+
     private func presentError(_ message: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning

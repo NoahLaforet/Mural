@@ -14,7 +14,8 @@ final class AppController: ObservableObject {
     let store = LibraryStore()
     private let windows = DesktopWindowManager()
     private let governor = PlaybackGovernor()
-    private let lockScreen = LockScreenMatcher(supportDir: LibraryStore.supportDir)
+    let pool = AerialPool()
+    private lazy var rotation = RotationController(pool: pool)
 
     // Published mirrors for SwiftUI.
     @Published private(set) var wallpapers: [Wallpaper] = []
@@ -22,6 +23,7 @@ final class AppController: ObservableObject {
     @Published private(set) var displays: [DisplayInfo] = []
     @Published var settings = MuralSettings()
     @Published var isPausedByUser = false
+    @Published private(set) var rotationItems: [PoolItem] = []
 
     /// Wired by the AppDelegate so import flows can offer "Open Library".
     var onRequestOpenLibrary: (() -> Void)?
@@ -52,6 +54,9 @@ final class AppController: ObservableObject {
         refreshDisplays()
         governor.recompute()
         applyAllAssignments()
+
+        rotationItems = pool.items
+        rotation.apply(enabled: settings.liveRotationEnabled, minutes: settings.rotationMinutes)
     }
 
     // MARK: Display info
@@ -76,7 +81,6 @@ final class AppController: ObservableObject {
             windows.setWallpaper(wp, on: screen.displayID,
                                  playing: governor.desiredState(for: screen.displayID))
         }
-        if settings.matchLockScreen { refreshLockScreen() }
     }
 
     // MARK: Library actions
@@ -168,38 +172,47 @@ final class AppController: ObservableObject {
         governor.inputs.enabled = !isPausedByUser
     }
 
-    // MARK: Lock screen
+    // MARK: Live lock screen rotation
 
-    /// Turn "match lock screen to wallpaper" on or off. On: remember the user's real
-    /// desktop pictures once, then mirror the wallpaper as a still. Off: restore them.
-    func setMatchLockScreen(_ on: Bool) {
-        settings.matchLockScreen = on
-        if on {
-            for screen in NSScreen.screens where settings.savedDesktopImages[screen.stableID] == nil {
-                settings.savedDesktopImages[screen.stableID] = lockScreen.currentDesktopImage(for: screen)?.path
-            }
-            refreshLockScreen()
-        } else {
-            for screen in NSScreen.screens {
-                if let path = settings.savedDesktopImages[screen.stableID] {
-                    lockScreen.setDesktopImage(URL(fileURLWithPath: path), for: screen)
-                }
-            }
-            settings.savedDesktopImages.removeAll()
-        }
+    var ffmpegAvailable: Bool { AerialTranscoder.isAvailable }
+    var activeRotationCount: Int { pool.active.count }
+
+    func setRotationEnabled(_ on: Bool) {
+        settings.liveRotationEnabled = on
         persistSettings()
+        rotation.apply(enabled: on, minutes: settings.rotationMinutes)
     }
 
-    /// Regenerate each display's lock-screen still from its assigned wallpaper and set it
-    /// as that display's desktop picture (which the lock screen mirrors).
-    private func refreshLockScreen() {
-        guard settings.matchLockScreen else { return }
-        for screen in NSScreen.screens {
-            guard let wp = store.assignedWallpaper(forDisplay: screen.stableID) else { continue }
-            lockScreen.makeStill(for: wp, renderer: windows.renderer(for: screen.displayID)) { [weak self] url in
-                guard let url else { return }
-                self?.lockScreen.setDesktopImage(url, for: screen)
-            }
+    func setRotationMinutes(_ minutes: Int) {
+        settings.rotationMinutes = minutes
+        persistSettings()
+        rotation.apply(enabled: settings.liveRotationEnabled, minutes: minutes)
+    }
+
+    func setRotationActive(_ id: String, _ on: Bool) {
+        pool.setActive(id, on)
+        rotationItems = pool.items
+        rotation.poolChanged()
+    }
+
+    func removeAerial(_ id: String) {
+        pool.remove(id)
+        rotationItems = pool.items
+        rotation.poolChanged()
+    }
+
+    func rotateNow() { rotation.rotateNow() }
+
+    func openWallpaperSettings() { AerialSystemStore.openWallpaperSettings() }
+
+    /// Transcode `url` into the rotation pool and refresh.
+    func addAerial(from url: URL, name: String) async {
+        do {
+            _ = try await pool.add(source: url, name: name)
+            rotationItems = pool.items
+            rotation.poolChanged()
+        } catch {
+            presentAerialError(error)
         }
     }
 
