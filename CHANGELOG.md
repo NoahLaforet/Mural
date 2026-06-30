@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.3.0
+
+- **Unified window.** The Library and Live Lock Screen are now one **Mural** window with a
+  Desktop / Lock Screen segmented control over a single wallpaper collection — add a wallpaper
+  once and it's available on both. (Replaces the two separate windows + menu items.)
+- **One rotation across both surfaces.** A single Rotate switch, interval (5 min – 2 hr), and
+  scope (Both / Desktop only / Lock screen only) cycle your chosen set on the desktop **and**
+  the lock screen from one timer. Toggle "in rotation" to pick favorites; local videos are
+  transcoded for the lock screen automatically (ffmpeg).
+- Desktop rotation uses Mural's own window (continuous motion, no aerial "settle to a still");
+  the lock screen uses the system aerial. Menu collapses to **Open Mural…** and **Rotate Wallpapers**.
+- Existing lock-screen wallpapers from 1.2.0 are migrated into the unified library.
+- Fixes from review: curation toggles no longer jump the visible wallpaper or reset the timer;
+  no duplicate transcodes; per-display rotation no longer silently no-ops; the lock-screen swap
+  and thumbnail decoding moved off the main thread.
+
+_Known limitations:_ rotation drives all displays with the same item (independent per-display
+rotation is planned); transcoded clips are cached on disk and reclaimed when a wallpaper is removed.
+
 ## 1.2.0
 
 - **Live Lock Screen** (replaces 1.1.0's still-image match). A real animated wallpaper on the

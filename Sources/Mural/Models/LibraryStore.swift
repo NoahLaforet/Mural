@@ -70,6 +70,13 @@ final class LibraryStore {
         save()
     }
 
+    /// Mutate a wallpaper in place by id.
+    func update(withID id: UUID, _ mutate: (inout Wallpaper) -> Void) {
+        guard let idx = wallpapers.firstIndex(where: { $0.id == id }) else { return }
+        mutate(&wallpapers[idx])
+        save()
+    }
+
     func wallpaper(id: UUID?) -> Wallpaper? {
         guard let id else { return nil }
         return wallpapers.first { $0.id == id }

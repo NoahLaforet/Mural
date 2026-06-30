@@ -15,7 +15,7 @@ final class LibraryWindowController: NSObject, NSWindowDelegate {
 
     func show() {
         if window == nil {
-            let host = NSHostingController(rootView: LibraryView(app: app))
+            let host = NSHostingController(rootView: MuralRootView(app: app))
             let win = NSWindow(contentViewController: host)
             win.title = "Mural"
             win.styleMask = [.titled, .closable, .miniaturizable, .resizable]

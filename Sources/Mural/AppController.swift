@@ -15,7 +15,7 @@ final class AppController: ObservableObject {
     private let windows = DesktopWindowManager()
     private let governor = PlaybackGovernor()
     let pool = AerialPool()
-    private lazy var rotation = RotationController(pool: pool)
+    private let rotation = RotationController()
 
     // Published mirrors for SwiftUI.
     @Published private(set) var wallpapers: [Wallpaper] = []
@@ -23,7 +23,11 @@ final class AppController: ObservableObject {
     @Published private(set) var displays: [DisplayInfo] = []
     @Published var settings = MuralSettings()
     @Published var isPausedByUser = false
-    @Published private(set) var rotationItems: [PoolItem] = []
+
+    // Rotation runtime state (not persisted): the item currently driving the desktop, and the
+    // ids whose lock-screen aerial is transcoding (guards against duplicate prepares).
+    private var currentRotationItemID: UUID?
+    private var transcoding: Set<UUID> = []
 
     /// Wired by the AppDelegate so import flows can offer "Open Library".
     var onRequestOpenLibrary: (() -> Void)?
@@ -53,10 +57,12 @@ final class AppController: ObservableObject {
 
         refreshDisplays()
         governor.recompute()
+        migrateLegacyPoolItems()
         applyAllAssignments()
 
-        rotationItems = pool.items
-        rotation.apply(enabled: settings.liveRotationEnabled, minutes: settings.rotationMinutes)
+        wireRotation()
+        rotation.configure(enabled: settings.liveRotationEnabled, minutes: settings.rotationMinutes,
+                           scope: settings.rotationScope, startIndex: settings.rotationIndex)
     }
 
     // MARK: Display info
@@ -74,8 +80,12 @@ final class AppController: ObservableObject {
     // MARK: Applying wallpapers
 
     func applyAllAssignments() {
+        // While rotation drives the desktop, the current item wins on EVERY display, overriding
+        // pins without persisting — so pinned per-display assignments return when rotation stops.
+        let rotating: Wallpaper? = (settings.liveRotationEnabled && settings.rotationScope != .lockOnly)
+            ? store.wallpaper(id: currentRotationItemID) : nil
         for screen in NSScreen.screens {
-            let wp = store.assignedWallpaper(forDisplay: screen.stableID)
+            let wp = rotating ?? store.assignedWallpaper(forDisplay: screen.stableID)
             // Compute the play state on demand so it never depends on the governor's
             // cached map being populated yet.
             windows.setWallpaper(wp, on: screen.displayID,
@@ -113,9 +123,11 @@ final class AppController: ObservableObject {
     }
 
     func remove(_ id: UUID) {
+        if let stem = pool.stem(forWallpaper: id) { pool.remove(stem: stem) }
         store.remove(id: id)
         sync()
         applyAllAssignments()
+        rotation.setChanged()
     }
 
     /// Assign a wallpaper to a display key (a display's stableID, or `allDisplaysKey`).
@@ -172,48 +184,130 @@ final class AppController: ObservableObject {
         governor.inputs.enabled = !isPausedByUser
     }
 
-    // MARK: Live lock screen rotation
+    // MARK: Live wallpapers — one rotation across desktop + lock screen
 
     var ffmpegAvailable: Bool { AerialTranscoder.isAvailable }
-    var activeRotationCount: Int { pool.active.count }
+    var lockScreenSupported: Bool { AerialSystemStore.isSupported }
+    var rotationCount: Int { store.wallpapers.filter(\.inRotation).count }
+    /// In-rotation wallpapers that can actually play on the lock screen right now.
+    var lockEligibleCount: Int {
+        store.wallpapers.filter { $0.inRotation && $0.canBeLiveAerial && $0.lockState == .ready }.count
+    }
 
     func setRotationEnabled(_ on: Bool) {
         settings.liveRotationEnabled = on
         persistSettings()
-        rotation.apply(enabled: on, minutes: settings.rotationMinutes)
+        if !on { currentRotationItemID = nil; applyAllAssignments() } // restore the static desktop
+        rotation.setEnabled(on)
     }
 
     func setRotationMinutes(_ minutes: Int) {
         settings.rotationMinutes = minutes
         persistSettings()
-        rotation.apply(enabled: settings.liveRotationEnabled, minutes: minutes)
+        rotation.setMinutes(minutes)
     }
 
-    func setRotationActive(_ id: String, _ on: Bool) {
-        pool.setActive(id, on)
-        rotationItems = pool.items
-        rotation.poolChanged()
+    func setRotationScope(_ scope: RotationScope) {
+        settings.rotationScope = scope
+        persistSettings()
+        rotation.setScope(scope)
+        applyAllAssignments() // reflect whether the desktop is now rotation-driven
     }
 
-    func removeAerial(_ id: String) {
-        pool.remove(id)
-        rotationItems = pool.items
-        rotation.poolChanged()
+    /// Toggle a wallpaper's membership in the shared rotation set. Adding a local video
+    /// prepares its lock-screen aerial (transcode) in the background.
+    func setInRotation(_ id: UUID, _ on: Bool) {
+        guard store.wallpapers.contains(where: { $0.id == id }) else { return }
+        store.update(withID: id) { $0.inRotation = on }
+        sync()
+        if on { ensureAerialPrepared(id) }
+        rotation.setChanged()
     }
 
     func rotateNow() { rotation.rotateNow() }
 
     func openWallpaperSettings() { AerialSystemStore.openWallpaperSettings() }
 
-    /// Transcode `url` into the rotation pool and refresh.
-    func addAerial(from url: URL, name: String) async {
-        do {
-            _ = try await pool.add(source: url, name: name)
-            rotationItems = pool.items
-            rotation.poolChanged()
-        } catch {
-            presentAerialError(error)
+    // MARK: Rotation internals
+
+    private func rotationSet() -> [Wallpaper] { store.wallpapers.filter(\.inRotation) }
+
+    private func wireRotation() {
+        rotation.resolveSet = { [weak self] in self?.rotationSet() ?? [] }
+        rotation.onIndexChanged = { [weak self] i in
+            self?.settings.rotationIndex = i
+            self?.persistSettings()
         }
+        rotation.ensureAsset = { [weak self] in self?.seedRotatingAsset() }
+        rotation.onAdvanceDesktop = { [weak self] wp in
+            guard let self else { return }
+            self.currentRotationItemID = wp.id
+            self.applyAllAssignments()
+        }
+        rotation.onAdvanceLock = { [weak self] wp in
+            guard let self, wp.canBeLiveAerial, wp.lockState == .ready, let stem = wp.lockScreenStem else { return }
+            let mov = self.pool.mov(stem: stem)
+            let thumb = self.pool.thumb(stem: stem)
+            // Off the main thread: the file copy + killall WallpaperAgent would otherwise hitch the UI.
+            Task.detached { AerialSystemStore.setRotatingVideo(mov, thumb: thumb) }
+        }
+    }
+
+    /// Seed the "Mural (Rotating)" aerial with the first ready clip so it's selectable.
+    private func seedRotatingAsset() {
+        let ready = rotationSet().first(where: { $0.lockState == .ready && $0.lockScreenStem != nil })
+            ?? store.wallpapers.first(where: { $0.lockScreenStem != nil })
+        let stem = ready?.lockScreenStem
+        AerialSystemStore.ensureRotatingAsset(seedVideo: stem.map { pool.mov(stem: $0) },
+                                              seedThumb: stem.map { pool.thumb(stem: $0) })
+    }
+
+    /// Ensure a wallpaper has a prepared lock-screen aerial, transcoding if needed.
+    private func ensureAerialPrepared(_ id: UUID) {
+        guard let wp = store.wallpapers.first(where: { $0.id == id }) else { return }
+        if wp.lockState == .ready, wp.lockScreenStem != nil { return }
+        if transcoding.contains(id) { return } // a prepare is already in flight
+        guard wp.canBeLiveAerial else {
+            store.update(withID: id) { $0.lockState = wp.kind == .web ? .stillOnly : .unsupported }
+            sync(); return
+        }
+        guard AerialTranscoder.isAvailable else {
+            store.update(withID: id) { $0.lockState = .unsupported }; sync(); return
+        }
+        guard let src = wp.sourceURL else { return }
+        transcoding.insert(id)
+        store.update(withID: id) { $0.lockState = .transcoding }
+        sync()
+        Task {
+            defer { transcoding.remove(id) }
+            do {
+                let stem = try await pool.add(source: src, name: wp.title, wallpaperID: id)
+                // The wallpaper may have been removed mid-transcode — don't leak the clip.
+                guard store.wallpapers.contains(where: { $0.id == id }) else { pool.remove(stem: stem); return }
+                store.update(withID: id) { $0.lockScreenStem = stem; $0.lockState = .ready }
+                sync()
+                rotation.setChanged()
+            } catch {
+                store.update(withID: id) { $0.lockState = .unsupported }
+                sync()
+            }
+        }
+    }
+
+    /// One-time: turn legacy 1.2.0 pool items into library wallpapers so the rotation set carries over.
+    private func migrateLegacyPoolItems() {
+        guard !pool.unlinked.isEmpty else { return }
+        for item in pool.unlinked {
+            let mov = pool.mov(stem: item.id)
+            guard FileManager.default.fileExists(atPath: mov.path) else { continue }
+            var wp = Wallpaper(title: item.name, kind: .video, source: mov.path, origin: "Mural")
+            wp.inRotation = item.active
+            wp.lockScreenStem = item.id
+            wp.lockState = .ready
+            let stored = store.add(wp)
+            pool.setWallpaperID(stored.id, forStem: item.id)
+        }
+        sync()
     }
 
     // MARK: Teardown

@@ -1,16 +1,18 @@
 import AppKit
 
-/// One prepared live wallpaper in the rotation pool. `id` is the file stem on disk
-/// (`<id>.mov` + `<id>.png`); `active` means it participates in rotation.
+/// One prepared lock-screen aerial on disk (`<id>.mov` + `<id>.png`), tied to the Wallpaper
+/// it was derived from. `active` is legacy (rotation membership now lives on
+/// `Wallpaper.inRotation`); kept so 1.2.0 pools migrate cleanly.
 struct PoolItem: Codable, Identifiable, Hashable {
-    var id: String
+    var id: String              // file stem
     var name: String
     var active: Bool = true
+    var wallpaperID: UUID?
 }
 
-/// Owns Mural's pool of aerial-ready videos at
-/// `~/Library/Application Support/Mural/rotation/pool/` plus the `pool.json` that records
-/// names and which ones are active. Adding a wallpaper transcodes it into the pool.
+/// A transcode CACHE for lock-screen aerials at
+/// `~/Library/Application Support/Mural/rotation/pool/`. Each entry is the 10-bit/bt709 HEVC
+/// clip prepared from a library Wallpaper; `pool.json` records names and the wallpaper link.
 @MainActor
 final class AerialPool {
     static var dir: URL {
@@ -26,19 +28,22 @@ final class AerialPool {
         load()
     }
 
-    func mov(_ item: PoolItem) -> URL { Self.dir.appendingPathComponent("\(item.id).mov") }
-    func thumb(_ item: PoolItem) -> URL { Self.dir.appendingPathComponent("\(item.id).png") }
-    var active: [PoolItem] { items.filter(\.active) }
+    func mov(stem: String) -> URL { Self.dir.appendingPathComponent("\(stem).mov") }
+    func thumb(stem: String) -> URL { Self.dir.appendingPathComponent("\(stem).png") }
 
-    /// Load `pool.json`, then reconcile against what's actually on disk so files added or
-    /// removed out-of-band stay in sync.
+    func item(forWallpaper id: UUID) -> PoolItem? { items.first { $0.wallpaperID == id } }
+    func stem(forWallpaper id: UUID) -> String? { item(forWallpaper: id)?.id }
+
+    /// Items not yet linked to a Wallpaper (legacy 1.2.0 pool entries awaiting migration).
+    var unlinked: [PoolItem] { items.filter { $0.wallpaperID == nil } }
+
     func load() {
         if let data = try? Data(contentsOf: jsonURL),
            let decoded = try? JSONDecoder().decode([PoolItem].self, from: data) {
             items = decoded
         }
         let stems = onDiskStems()
-        items.removeAll { !stems.contains($0.id) }                 // drop items whose video vanished
+        items.removeAll { !stems.contains($0.id) }
         for stem in stems where !items.contains(where: { $0.id == stem }) {
             items.append(PoolItem(id: stem, name: "Wallpaper \(stem)", active: true))
         }
@@ -51,39 +56,30 @@ final class AerialPool {
         try? data.write(to: jsonURL, options: .atomic)
     }
 
-    func setActive(_ id: String, _ on: Bool) {
-        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
-        items[i].active = on
+    func setWallpaperID(_ id: UUID, forStem stem: String) {
+        guard let i = items.firstIndex(where: { $0.id == stem }) else { return }
+        items[i].wallpaperID = id
         save()
     }
 
-    func rename(_ id: String, to name: String) {
-        guard let i = items.firstIndex(where: { $0.id == id }) else { return }
-        items[i].name = name
-        save()
-    }
-
-    func remove(_ id: String) {
-        guard let item = items.first(where: { $0.id == id }) else { return }
-        try? FileManager.default.removeItem(at: mov(item))
-        try? FileManager.default.removeItem(at: thumb(item))
-        items.removeAll { $0.id == id }
-        save()
-    }
-
-    /// Transcode `source` into the pool as a new aerial and return the new item.
-    /// Throws if ffmpeg is unavailable or the encode fails.
-    func add(source: URL, name: String) async throws -> PoolItem {
+    /// Transcode `source` into the pool for `wallpaperID`; returns the new stem.
+    func add(source: URL, name: String, wallpaperID: UUID) async throws -> String {
         let stem = nextStem()
         let base = Self.dir.appendingPathComponent(stem)
         try await Task.detached(priority: .userInitiated) {
             try AerialTranscoder.makeAerial(from: source, destBase: base)
         }.value
-        let item = PoolItem(id: stem, name: name.isEmpty ? "Wallpaper \(stem)" : name, active: true)
-        items.append(item)
+        items.append(PoolItem(id: stem, name: name, active: true, wallpaperID: wallpaperID))
         items.sort { $0.id < $1.id }
         save()
-        return item
+        return stem
+    }
+
+    func remove(stem: String) {
+        try? FileManager.default.removeItem(at: mov(stem: stem))
+        try? FileManager.default.removeItem(at: thumb(stem: stem))
+        items.removeAll { $0.id == stem }
+        save()
     }
 
     // MARK: Private
@@ -93,7 +89,6 @@ final class AerialPool {
         return files.filter { $0.hasSuffix(".mov") }.map { String($0.dropLast(4)) }.sorted()
     }
 
-    /// Next two-digit free stem ("07", "08", …).
     private func nextStem() -> String {
         let used = Set(items.map(\.id) + onDiskStems())
         var n = 1
